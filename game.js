@@ -997,6 +997,12 @@ class Player {
         this.animationTimer = 0;
         this.animationSpeed = 0.1;
         this.state = 'idle'; // idle, run, jump, attack, hurt
+        
+        // 跳跃状态管理（新增）
+        this.jumpState = 'idle'; // idle, rising, holding, falling
+        this.jumpStartY = 0; // 起跳时的Y位置
+        this.jumpTargetY = 0; // 跳跃目标Y位置
+        this.jumpHoldTimer = 0; // 最高点保持时间
     }
     
     update(deltaTime, input) {
@@ -1005,6 +1011,9 @@ class Player {
         
         // 处理输入
         this.handleInput(input, deltaTime);
+        
+        // 更新跳跃状态
+        this.updateJump(deltaTime);
         
         // 更新物理
         this.updatePhysics(deltaTime);
@@ -1073,22 +1082,26 @@ class Player {
         }
         
         // 应用垂直加速度（新增）
-        if (moveInputY !== 0) {
-            this.velocityY += moveInputY * this.acceleration * deltaTime;
-            
-            // 限制最大垂直速度
-            if (Math.abs(this.velocityY) > this.moveSpeed) {
-                this.velocityY = this.moveSpeed * Math.sign(this.velocityY);
-            }
-        } else {
-            // 应用垂直摩擦力
-            const friction = this.friction * deltaTime;
-            if (Math.abs(this.velocityY) < friction) {
-                this.velocityY = 0;
+        // 只有在非跳跃状态下才能自由控制垂直移动
+        if (this.jumpState === 'idle') {
+            if (moveInputY !== 0) {
+                this.velocityY += moveInputY * this.acceleration * deltaTime;
+                
+                // 限制最大垂直速度
+                if (Math.abs(this.velocityY) > this.moveSpeed) {
+                    this.velocityY = this.moveSpeed * Math.sign(this.velocityY);
+                }
             } else {
-                this.velocityY -= friction * Math.sign(this.velocityY);
+                // 应用垂直摩擦力
+                const friction = this.friction * deltaTime;
+                if (Math.abs(this.velocityY) < friction) {
+                    this.velocityY = 0;
+                } else {
+                    this.velocityY -= friction * Math.sign(this.velocityY);
+                }
             }
         }
+        // 跳跃状态下，不处理垂直输入，由 updateJump() 方法控制
         
         // 跳跃逻辑 - 保留跳跃作为快速上升动作
         // 跳跃缓冲
@@ -1208,39 +1221,77 @@ class Player {
         }
     }
     
-    // 快速跳跃 - 快速移动到最高位置
+    // 跳跃 - 跳跃后恢复至起跳时的原位
     quickJump() {
-        if (!this.isJumping) {
-            this.isJumping = true;
+        // 只有在非跳跃状态才能执行跳跃
+        if (this.jumpState === 'idle' && !this.isJumping) {
+            // 记录起跳位置
+            this.jumpStartY = this.y;
             
-            // 快速移动到最高位置（MIN_Y）
-            // 计算需要移动的距离
-            const targetY = Game.GAME_CONSTANTS.MIN_Y - this.height;
-            const distance = this.y - targetY;
+            // 计算跳跃目标位置（最高位置）
+            this.jumpTargetY = Game.GAME_CONSTANTS.MIN_Y - this.height;
             
             // 如果已经在最高位置，不执行跳跃
-            if (distance <= 10) {
-                this.isJumping = false;
+            if (Math.abs(this.y - this.jumpTargetY) <= 10) {
                 return;
             }
             
-            // 设置一个快速的向上速度
-            this.velocityY = -500;
+            // 设置跳跃状态
+            this.isJumping = true;
+            this.jumpState = 'rising';
             
-            // 0.2秒后结束跳跃状态
-            setTimeout(() => {
-                this.isJumping = false;
-                // 如果到达顶部，停止移动
-                if (this.y + this.height <= Game.GAME_CONSTANTS.MIN_Y + 10) {
-                    this.velocityY = 0;
-                }
-            }, 200);
+            // 设置一个快速的向上速度
+            this.velocityY = -600;
         }
     }
     
     // 保留原有的jump方法作为备用
     jump() {
         this.quickJump();
+    }
+    
+    // 更新跳跃状态
+    updateJump(deltaTime) {
+        if (this.jumpState === 'idle') {
+            return;
+        }
+        
+        switch(this.jumpState) {
+            case 'rising':
+                // 上升阶段 - 检查是否到达目标位置
+                if (this.y <= this.jumpTargetY + 5) {
+                    // 到达目标位置，进入保持阶段
+                    this.y = this.jumpTargetY;
+                    this.velocityY = 0;
+                    this.jumpState = 'holding';
+                    this.jumpHoldTimer = 0.2; // 保持0.2秒
+                }
+                break;
+                
+            case 'holding':
+                // 保持阶段 - 在最高点短暂停留
+                this.jumpHoldTimer -= deltaTime;
+                this.velocityY = 0;
+                
+                if (this.jumpHoldTimer <= 0) {
+                    // 保持结束，进入下落阶段
+                    this.jumpState = 'falling';
+                    // 设置下落速度
+                    this.velocityY = 500;
+                }
+                break;
+                
+            case 'falling':
+                // 下落阶段 - 检查是否回到起跳位置
+                if (this.y >= this.jumpStartY - 5) {
+                    // 回到起跳位置，结束跳跃
+                    this.y = this.jumpStartY;
+                    this.velocityY = 0;
+                    this.jumpState = 'idle';
+                    this.isJumping = false;
+                }
+                break;
+        }
     }
     
     attack() {
