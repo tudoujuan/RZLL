@@ -1914,6 +1914,7 @@ class Projectile {
         this.active = true;
         this.life = 2.0;
         this.rotation = 0;
+        this.type = 'projectile'; // 添加类型标识，用于碰撞检测
     }
     
     update(deltaTime) {
@@ -1964,6 +1965,7 @@ class AoeAttack {
         this.active = true;
         this.life = 0.3;
         this.maxLife = 0.3;
+        this.type = 'aoe'; // 添加类型标识，用于碰撞检测
     }
     
     update(deltaTime) {
