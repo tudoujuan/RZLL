@@ -1,0 +1,107 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>忍者传说 - 2D横版动作游戏</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div id="game-container">
+        <!-- 游戏画布 -->
+        <canvas id="gameCanvas"></canvas>
+        
+        <!-- UI层 -->
+        <div id="ui-layer">
+            <!-- 左上角：血条和金币 -->
+            <div class="ui-top-left">
+                <div class="health-bar-container">
+                    <div class="health-bar">
+                        <div class="health-fill" id="healthFill"></div>
+                    </div>
+                    <span class="health-text" id="healthText">HP: 100/100</span>
+                </div>
+                <div class="coin-display">
+                    <span class="coin-icon">🪙</span>
+                    <span id="coinCount">0</span>
+                </div>
+            </div>
+            
+            <!-- 右上角：关卡进度 -->
+            <div class="ui-top-right">
+                <div class="level-info">
+                    <span class="level-text">关卡: <span id="currentLevel">1</span></span>
+                    <div class="progress-bar">
+                        <div class="progress-fill" id="progressFill"></div>
+                    </div>
+                </div>
+            </div>
+            
+            <!-- 技能按钮 -->
+            <div class="skill-buttons">
+                <button class="skill-btn" id="skill1">
+                    <span class="skill-icon">⚔️</span>
+                    <span class="skill-cooldown" id="skill1Cooldown"></span>
+                </button>
+                <button class="skill-btn" id="skill2">
+                    <span class="skill-icon">💨</span>
+                    <span class="skill-cooldown" id="skill2Cooldown"></span>
+                </button>
+                <button class="skill-btn" id="skill3">
+                    <span class="skill-icon">🔥</span>
+                    <span class="skill-cooldown" id="skill3Cooldown"></span>
+                </button>
+            </div>
+            
+            <!-- 虚拟摇杆 -->
+            <div class="virtual-joystick">
+                <div class="joystick-base" id="joystickBase">
+                    <div class="joystick-handle" id="joystickHandle"></div>
+                </div>
+            </div>
+            
+            <!-- 跳跃按钮 -->
+            <button class="jump-btn" id="jumpBtn">
+                <span>跳跃</span>
+            </button>
+            
+            <!-- 攻击按钮 -->
+            <button class="attack-btn" id="attackBtn">
+                <span>攻击</span>
+            </button>
+        </div>
+        
+        <!-- 开始界面 -->
+        <div id="startScreen">
+            <h1>忍者传说</h1>
+            <p>2D横版动作闯关游戏</p>
+            <button id="startBtn">开始游戏</button>
+            <div class="controls-info">
+                <h3>操作说明</h3>
+                <p>方向键 / WASD：移动</p>
+                <p>空格键：跳跃</p>
+                <p>J键 / 点击：攻击</p>
+                <p>1/2/3：技能</p>
+            </div>
+        </div>
+        
+        <!-- 游戏结束界面 -->
+        <div id="gameOverScreen" style="display: none;">
+            <h1>游戏结束</h1>
+            <p>得分: <span id="finalScore">0</span></p>
+            <p>收集金币: <span id="finalCoins">0</span></p>
+            <button id="restartBtn">重新开始</button>
+        </div>
+        
+        <!-- 关卡完成界面 -->
+        <div id="levelCompleteScreen" style="display: none;">
+            <h1>关卡完成！</h1>
+            <p>得分: <span id="levelScore">0</span></p>
+            <p>收集金币: <span id="levelCoins">0</span></p>
+            <button id="nextLevelBtn">下一关</button>
+        </div>
+    </div>
+    
+    <script src="game.js"></script>
+</body>
+</html>
