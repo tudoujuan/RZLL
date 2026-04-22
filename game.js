@@ -373,10 +373,16 @@ class Game {
         this.levelLength = this.levelData.length;
         
         // 创建玩家
-        this.player = new Player(100, 400, this);
+        // 玩家 Y 坐标应该是角色顶部位置
+        // 角色底部应该在 MAX_Y (400) 位置，所以角色顶部 = 400 - 60 = 340
+        const playerStartY = Game.GAME_CONSTANTS.MAX_Y - 60;
+        this.player = new Player(100, playerStartY, this);
         
         // 生成关卡元素
         this.generateLevelElements();
+        
+        // 设置游戏状态为 playing（修复进入第二关无法操作的问题）
+        this.gameState = 'playing';
         
         // 更新UI
         this.updateUI();
