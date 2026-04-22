@@ -1,5 +1,27 @@
 // 游戏核心引擎
 class Game {
+    // 游戏常量配置
+    static GAME_CONSTANTS = {
+        // 垂直移动范围（角色底部位置）
+        MIN_Y: 250,  // 最高位置（更靠上，Y值更小）
+        MAX_Y: 400,  // 最低位置（地面，Y值更大）
+        
+        // 地面Y坐标（角色底部）
+        GROUND_Y: 400,
+        
+        // 玩家属性
+        PLAYER_WIDTH: 40,
+        PLAYER_HEIGHT: 60,
+        
+        // 移动速度
+        PLAYER_MOVE_SPEED: 300,
+        ENEMY_MOVE_SPEED: 100,
+        
+        // 物理参数
+        GRAVITY: 1500,
+        JUMP_FORCE: 450
+    };
+    
     constructor() {
         // 画布设置
         this.canvas = document.getElementById('gameCanvas');
@@ -378,18 +400,24 @@ class Game {
     generateLevelElements() {
         const levelData = this.levelData;
         
-        // 生成敌人
+        // 生成敌人 - 分布在垂直移动范围内
         for (let i = 0; i < levelData.enemies; i++) {
             const x = 300 + i * (levelData.length / levelData.enemies) + Math.random() * 200;
-            const y = 400;
+            // 敌人Y坐标分布在垂直移动范围内
+            // 角色底部范围: 250-400，敌人高度: 50-60，所以敌人Y应该在 200-350 之间（角色顶部位置）
+            const minY = Game.GAME_CONSTANTS.MIN_Y;
+            const maxY = Game.GAME_CONSTANTS.MAX_Y - 50; // 减去敌人高度
+            const y = minY + Math.random() * (maxY - minY);
             const type = Math.random() < 0.7 ? 'normal' : 'strong';
             this.enemies.push(new Enemy(x, y, type, this));
         }
         
-        // 生成金币
+        // 生成金币 - 分布在垂直移动范围内
         for (let i = 0; i < levelData.coins; i++) {
             const x = 200 + Math.random() * (levelData.length - 400);
-            const y = 300 + Math.random() * 150;
+            // 金币Y坐标分布在角色可到达的范围内
+            // 角色底部范围: 250-400，角色高度: 60，所以金币应该在 200-380 之间
+            const y = 200 + Math.random() * 180;
             this.coins.push(new Coin(x, y));
         }
         
@@ -515,7 +543,11 @@ class Game {
     updateCamera() {
         // 相机跟随玩家
         const targetX = this.player.x - this.canvas.width / 3;
-        const targetY = this.player.y - this.canvas.height / 2;
+        
+        // 垂直相机跟随 - 让玩家在屏幕的垂直中心附近
+        // 但考虑到垂直移动范围，我们需要调整目标Y
+        const playerCenterY = this.player.y + this.player.height / 2;
+        const targetY = playerCenterY - this.canvas.height / 2;
         
         // 平滑跟随
         this.camera.x += (targetX - this.camera.x) * 0.1;
@@ -523,7 +555,13 @@ class Game {
         
         // 限制相机范围
         this.camera.x = Math.max(0, Math.min(this.camera.x, this.levelData.length - this.canvas.width));
-        this.camera.y = Math.max(0, Math.min(this.camera.y, 200));
+        
+        // 垂直相机范围限制 - 基于垂直移动范围
+        // 玩家可以在 Y: 190-340（角色顶部位置，对应底部 250-400）之间移动
+        // 相机应该能够看到整个垂直移动范围
+        const minCameraY = 0;
+        const maxCameraY = 150; // 允许相机向上移动，但不要太多
+        this.camera.y = Math.max(minCameraY, Math.min(this.camera.y, maxCameraY));
     }
     
     checkCollisions() {
@@ -1005,16 +1043,20 @@ class Player {
     
     handleInput(input, deltaTime) {
         // 水平移动
-        let moveInput = 0;
-        if (input.left) moveInput -= 1;
-        if (input.right) moveInput += 1;
+        let moveInputX = 0;
+        if (input.left) moveInputX -= 1;
+        if (input.right) moveInputX += 1;
+        
+        // 垂直移动（新增）
+        let moveInputY = 0;
+        if (input.up) moveInputY -= 1;
+        if (input.down) moveInputY += 1;
         
         // 应用水平加速度
-        if (moveInput !== 0) {
-            this.facingRight = moveInput > 0;
+        if (moveInputX !== 0) {
+            this.facingRight = moveInputX > 0;
             
-            const control = this.isGrounded ? 1 : this.airControl;
-            this.velocityX += moveInput * this.acceleration * control * deltaTime;
+            this.velocityX += moveInputX * this.acceleration * deltaTime;
             
             // 限制最大速度
             if (Math.abs(this.velocityX) > this.moveSpeed) {
@@ -1022,17 +1064,33 @@ class Player {
             }
         } else {
             // 应用摩擦力
-            if (this.isGrounded) {
-                const friction = this.friction * deltaTime;
-                if (Math.abs(this.velocityX) < friction) {
-                    this.velocityX = 0;
-                } else {
-                    this.velocityX -= friction * Math.sign(this.velocityX);
-                }
+            const friction = this.friction * deltaTime;
+            if (Math.abs(this.velocityX) < friction) {
+                this.velocityX = 0;
+            } else {
+                this.velocityX -= friction * Math.sign(this.velocityX);
             }
         }
         
-        // 跳跃逻辑（优化手感）
+        // 应用垂直加速度（新增）
+        if (moveInputY !== 0) {
+            this.velocityY += moveInputY * this.acceleration * deltaTime;
+            
+            // 限制最大垂直速度
+            if (Math.abs(this.velocityY) > this.moveSpeed) {
+                this.velocityY = this.moveSpeed * Math.sign(this.velocityY);
+            }
+        } else {
+            // 应用垂直摩擦力
+            const friction = this.friction * deltaTime;
+            if (Math.abs(this.velocityY) < friction) {
+                this.velocityY = 0;
+            } else {
+                this.velocityY -= friction * Math.sign(this.velocityY);
+            }
+        }
+        
+        // 跳跃逻辑 - 保留跳跃作为快速上升动作
         // 跳跃缓冲
         if (input.jump) {
             this.jumpBufferTimer = this.jumpBufferTime;
@@ -1042,33 +1100,10 @@ class Player {
             this.jumpBufferTimer -= deltaTime;
         }
         
-        // 土狼时间
-        if (this.isGrounded) {
-            this.coyoteTimer = this.coyoteTime;
-        } else {
-            this.coyoteTimer -= deltaTime;
-        }
-        
-        // 跳跃触发
-        if (this.jumpBufferTimer > 0 && this.coyoteTimer > 0 && !this.isJumping) {
-            this.jump();
+        // 跳跃触发 - 快速移动到最高位置
+        if (this.jumpBufferTimer > 0 && !this.isJumping) {
+            this.quickJump();
             this.jumpBufferTimer = 0;
-            this.coyoteTimer = 0;
-        }
-        
-        // 可变跳跃高度
-        if (this.isJumping) {
-            // 检查跳跃输入状态 - 使用游戏的input对象
-            const jumpHeld = this.game.input.jump || this.game.input.up;
-            
-            if (jumpHeld && this.jumpTimer > 0) {
-                // 持续按住跳跃键，维持上升速度
-                this.velocityY = -this.jumpForce;
-                this.jumpTimer -= deltaTime;
-            } else {
-                // 松开跳跃键，提前结束上升
-                this.isJumping = false;
-            }
         }
         
         // 攻击
@@ -1093,35 +1128,34 @@ class Player {
     }
     
     updatePhysics(deltaTime) {
-        // 应用重力
-        let gravity = this.gravity;
-        
-        // 下落时应用额外重力，让跳跃更有手感
-        if (this.velocityY > 0) {
-            gravity *= this.fallGravityMultiplier;
-        }
-        
-        this.velocityY += gravity * deltaTime;
-        
         // 更新位置
         this.x += this.velocityX * deltaTime;
         this.y += this.velocityY * deltaTime;
         
-        // 地面检测
-        const groundY = 400; // 地面Y坐标
-        if (this.y + this.height > groundY) {
-            this.y = groundY - this.height;
+        // 垂直移动范围限制（角色底部位置）
+        // MIN_Y: 250（最高位置，更靠上，Y值更小）
+        // MAX_Y: 400（最低位置，地面，Y值更大）
+        const playerBottom = this.y + this.height;
+        
+        if (playerBottom < Game.GAME_CONSTANTS.MIN_Y) {
+            // 超出上限，限制在最高位置
+            this.y = Game.GAME_CONSTANTS.MIN_Y - this.height;
             this.velocityY = 0;
-            this.isGrounded = true;
-        } else {
-            this.isGrounded = false;
+        } else if (playerBottom > Game.GAME_CONSTANTS.MAX_Y) {
+            // 超出下限，限制在地面位置
+            this.y = Game.GAME_CONSTANTS.MAX_Y - this.height;
+            this.velocityY = 0;
         }
         
-        // 边界检测
+        // 水平边界检测
         if (this.x < 0) {
             this.x = 0;
             this.velocityX = 0;
         }
+        
+        // 更新 grounded 状态（用于动画）
+        // 当角色在最低位置时，视为 grounded
+        this.isGrounded = (this.y + this.height >= Game.GAME_CONSTANTS.MAX_Y - 1);
     }
     
     updateAttack(deltaTime) {
@@ -1160,23 +1194,53 @@ class Player {
             this.state = 'attack';
         } else if (this.isInvincible) {
             this.state = 'hurt';
-        } else if (!this.isGrounded) {
+        } else if (this.isJumping) {
+            // 正在执行快速跳跃
             this.state = 'jump';
+        } else if (Math.abs(this.velocityY) > 0.1) {
+            // 在垂直方向移动
+            this.state = 'run'; // 使用 run 状态表示移动
         } else if (Math.abs(this.velocityX) > 0.1) {
+            // 在水平方向移动
             this.state = 'run';
         } else {
             this.state = 'idle';
         }
     }
     
-    jump() {
-        if (this.isGrounded || this.coyoteTimer > 0) {
-            this.velocityY = -this.jumpForce;
+    // 快速跳跃 - 快速移动到最高位置
+    quickJump() {
+        if (!this.isJumping) {
             this.isJumping = true;
-            this.isGrounded = false;
-            this.jumpTimer = this.jumpTime;
-            this.coyoteTimer = 0;
+            
+            // 快速移动到最高位置（MIN_Y）
+            // 计算需要移动的距离
+            const targetY = Game.GAME_CONSTANTS.MIN_Y - this.height;
+            const distance = this.y - targetY;
+            
+            // 如果已经在最高位置，不执行跳跃
+            if (distance <= 10) {
+                this.isJumping = false;
+                return;
+            }
+            
+            // 设置一个快速的向上速度
+            this.velocityY = -500;
+            
+            // 0.2秒后结束跳跃状态
+            setTimeout(() => {
+                this.isJumping = false;
+                // 如果到达顶部，停止移动
+                if (this.y + this.height <= Game.GAME_CONSTANTS.MIN_Y + 10) {
+                    this.velocityY = 0;
+                }
+            }, 200);
         }
+    }
+    
+    // 保留原有的jump方法作为备用
+    jump() {
+        this.quickJump();
     }
     
     attack() {
@@ -1384,6 +1448,11 @@ class Enemy {
         this.chaseRange = 200;
         this.attackRange = 50;
         
+        // 垂直AI行为（新增）
+        this.patrolY = y;
+        this.patrolYDirection = 1;
+        this.patrolYRange = 50; // 垂直巡逻范围
+        
         // 攻击
         this.canAttack = true;
         this.attackCooldown = 0;
@@ -1435,22 +1504,33 @@ class Enemy {
         const player = this.game.player;
         if (!player) return;
         
-        // 计算距离
+        // 计算水平和垂直距离
         const distanceX = player.x - this.x;
-        const distance = Math.abs(distanceX);
+        const distanceY = player.y - this.y;
+        const distance = Math.sqrt(distanceX * distanceX + distanceY * distanceY);
         
         // 更新朝向
         this.facingRight = distanceX > 0;
         
         // 状态机
-        if (distance < this.attackRange && this.isGrounded) {
+        if (distance < this.attackRange) {
             // 攻击状态
             this.state = 'attack';
             this.velocityX = 0;
-        } else if (distance < this.chaseRange && this.isGrounded) {
-            // 追逐状态
+            this.velocityY = 0;
+        } else if (distance < this.chaseRange) {
+            // 追逐状态 - 同时在水平和垂直方向追逐
             this.state = 'chase';
+            
+            // 水平追逐
             this.velocityX = Math.sign(distanceX) * this.moveSpeed;
+            
+            // 垂直追逐（新增）
+            if (Math.abs(distanceY) > 10) {
+                this.velocityY = Math.sign(distanceY) * this.moveSpeed * 0.8;
+            } else {
+                this.velocityY = 0;
+            }
         } else {
             // 巡逻状态
             this.state = 'patrol';
@@ -1459,10 +1539,10 @@ class Enemy {
     }
     
     patrol(deltaTime) {
-        // 简单的左右巡逻
+        // 水平巡逻
         this.x += this.patrolDirection * this.moveSpeed * 0.5 * deltaTime;
         
-        // 检查是否需要转向
+        // 检查是否需要转向（水平）
         if (this.x > this.patrolStart + this.patrolRange) {
             this.patrolDirection = -1;
         } else if (this.x < this.patrolStart - this.patrolRange) {
@@ -1470,25 +1550,42 @@ class Enemy {
         }
         
         this.velocityX = this.patrolDirection * this.moveSpeed * 0.5;
+        
+        // 垂直巡逻（新增）
+        this.y += this.patrolYDirection * this.moveSpeed * 0.3 * deltaTime;
+        
+        // 检查是否需要转向（垂直）
+        if (this.y > this.patrolY + this.patrolYRange) {
+            this.patrolYDirection = -1;
+        } else if (this.y < this.patrolY - this.patrolYRange) {
+            this.patrolYDirection = 1;
+        }
+        
+        this.velocityY = this.patrolYDirection * this.moveSpeed * 0.3;
     }
     
     updatePhysics(deltaTime) {
-        // 应用重力
-        this.velocityY += 800 * deltaTime;
-        
         // 更新位置
         this.x += this.velocityX * deltaTime;
         this.y += this.velocityY * deltaTime;
         
-        // 地面检测
-        const groundY = 400;
-        if (this.y + this.height > groundY) {
-            this.y = groundY - this.height;
+        // 垂直移动范围限制（角色底部位置）
+        const enemyBottom = this.y + this.height;
+        
+        if (enemyBottom < Game.GAME_CONSTANTS.MIN_Y) {
+            // 超出上限，限制在最高位置
+            this.y = Game.GAME_CONSTANTS.MIN_Y - this.height;
             this.velocityY = 0;
-            this.isGrounded = true;
-        } else {
-            this.isGrounded = false;
+            this.patrolYDirection = 1; // 改变巡逻方向
+        } else if (enemyBottom > Game.GAME_CONSTANTS.MAX_Y) {
+            // 超出下限，限制在地面位置
+            this.y = Game.GAME_CONSTANTS.MAX_Y - this.height;
+            this.velocityY = 0;
+            this.patrolYDirection = -1; // 改变巡逻方向
         }
+        
+        // 更新 grounded 状态
+        this.isGrounded = (this.y + this.height >= Game.GAME_CONSTANTS.MAX_Y - 1);
     }
     
     updateAnimation(deltaTime) {
